@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 
+
 export default function App() {
   const [messages, setMessages] = useState([
     { role: 'assistant', content: 'Welcome to AETHER CODE v0.2! Ask me anything or describe what you want to build.' }
