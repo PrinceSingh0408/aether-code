@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 
-
 export default function App() {
   const [messages, setMessages] = useState([
     { role: 'assistant', content: 'Welcome to AETHER CODE v0.2! Ask me anything or describe what you want to build.' }
@@ -32,6 +31,7 @@ export default function App() {
         parts: [{ text: msg.content }]
       }));
 
+      // Direct REST API request using the standard gemini-2.5-flash endpoint
       const response = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
         {
@@ -53,7 +53,7 @@ export default function App() {
     } catch (err) {
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', content: `⚠️ Error: ${err.message}` }
+        { role: 'assistant', content: `⚠️ ${err.message}` }
       ]);
     } finally {
       setLoading(false);
@@ -167,5 +167,5 @@ export default function App() {
 
     </div>
   );
-    }
-            
+            }
+                  
