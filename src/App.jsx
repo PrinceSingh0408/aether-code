@@ -4,7 +4,7 @@ export default function App() {
   const [messages, setMessages] = useState([
     { 
       role: 'assistant', 
-      content: 'Welcome to AETHER CODE v0.5! Ask me to create any project (e.g. "Build a calculator app"), and click the blue "Run & Apply" button on the generated code!' 
+      content: "Hey! AETHER CODE v0.5 is fixed and back to normal. We can chat about ideas, tech, or architecture—and whenever you're ready, just ask me to build code for your project!" 
     }
   ]);
   const [input, setInput] = useState('');
@@ -47,7 +47,7 @@ export default function App() {
 <body>
   <div class="card">
     <h2>🚀 AETHER CODE Sandbox</h2>
-    <p>Ask the AI in Chat to build your app!</p>
+    <p>Ask the AI in Chat to build your app whenever you are ready!</p>
   </div>
 </body>
 </html>` 
@@ -88,19 +88,15 @@ export default function App() {
 
       if (!apiKey) throw new Error("API Key missing in Vercel!");
 
-      const systemPrompt = `You are AETHER CODE. The user wants you to write web code.
-ALWAYS output complete standalone HTML code (including CSS/JS inside <style> and <script> tags) wrapped inside code blocks like this:
-\`\`\`html
-<!DOCTYPE html>
-<html>
-...
-</html>
-\`\`\`
-Make the code beautiful, dark-themed, and fully mobile responsive.`;
+      const systemPrompt = `You are AETHER CODE, a friendly, highly intelligent AI developer partner.
+Be natural, conversational, and helpful. You can talk, discuss ideas, give advice, and chat normally.
+
+ONLY when the user explicitly asks you to build, write, or update code for a web page or app component:
+Provide the full code inside a standard code block (\`\`\`html ... \`\`\`) so they can apply it to their preview. Otherwise, just converse naturally with them!`;
 
       const contents = [
         { role: 'user', parts: [{ text: systemPrompt }] },
-        { role: 'model', parts: [{ text: "Understood. I will provide full standalone HTML code blocks for every UI request." }] },
+        { role: 'model', parts: [{ text: "Got it! I will chat naturally and only output full web code blocks when asked to build or edit code." }] },
         ...updatedMessages.map(msg => ({
           role: msg.role === 'assistant' ? 'model' : 'user',
           parts: [{ text: msg.content }]
@@ -128,7 +124,7 @@ Make the code beautiful, dark-themed, and fully mobile responsive.`;
     }
   };
 
-  // Simple, bulletproof block splitter
+  // Smart message parser: talks normally, but renders runnable code blocks when present
   const renderMessageContent = (content) => {
     if (!content.includes('```')) {
       return <div style={{ whiteSpace: 'pre-wrap' }}>{content}</div>;
@@ -137,12 +133,12 @@ Make the code beautiful, dark-themed, and fully mobile responsive.`;
     const chunks = content.split(/```/g);
 
     return chunks.map((chunk, idx) => {
-      // Even index = normal text, Odd index = code block
+      // Normal text chunks
       if (idx % 2 === 0) {
         return <div key={idx} style={{ whiteSpace: 'pre-wrap' }}>{chunk}</div>;
       }
 
-      // Clean up language header if present (e.g., 'html\n', 'xml\n')
+      // Code block chunks
       let code = chunk;
       const firstLineEnd = code.indexOf('\n');
       if (firstLineEnd !== -1 && firstLineEnd < 15) {
@@ -231,7 +227,7 @@ Make the code beautiful, dark-themed, and fully mobile responsive.`;
               {loading && (
                 <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
                   <div style={{ padding: '8px 12px', borderRadius: '8px', fontSize: '12px', backgroundColor: '#1e293b', color: '#94a3b8', fontStyle: 'italic' }}>
-                    AETHER CODE is generating code...
+                    AETHER CODE is thinking...
                   </div>
                 </div>
               )}
@@ -244,7 +240,7 @@ Make the code beautiful, dark-themed, and fully mobile responsive.`;
                 disabled={loading}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-                placeholder={loading ? "Generating..." : "e.g. Build a calculator app..."}
+                placeholder={loading ? "Thinking..." : "Talk to AI or ask to build something..."}
                 style={{ flex: 1, backgroundColor: '#0f172a', color: '#ffffff', border: '1px solid #334155', borderRadius: '6px', padding: '8px 10px', fontSize: '12px', outline: 'none' }}
               />
               <button
@@ -298,5 +294,5 @@ Make the code beautiful, dark-themed, and fully mobile responsive.`;
       </div>
     </div>
   );
-                      }
-              
+        }
+        
