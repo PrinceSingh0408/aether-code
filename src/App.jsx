@@ -4,26 +4,76 @@ export default function App() {
   const [messages, setMessages] = useState([
     { 
       role: 'assistant', 
-      content: 'Welcome to AETHER CODE v0.4! Select a file from the sidebar to edit it, or ask me to write code for your files.' 
+      content: 'Welcome to AETHER CODE v0.5! I can now execute your code live. Ask me to build a UI component, click "Apply Code", and check the Preview tab!' 
     }
   ]);
   const [input, setInput] = useState('');
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [editorOpen, setEditorOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState('preview'); // 'editor' | 'preview' | 'split'
   const [loading, setLoading] = useState(false);
 
   // Workspace Files State
   const [files, setFiles] = useState([
-    { name: 'App.jsx', content: '// Main Application Component\nexport default function App() {\n  return (\n    <div className="container">\n      <h1>Hello from AETHER CODE</h1>\n    </div>\n  );\n}' },
-    { name: 'styles.css', content: '/* Global Application Styling */\nbody {\n  margin: 0;\n  background-color: #0f172a;\n  color: #f8fafc;\n}' }
+    { 
+      name: 'index.html', 
+      content: `<!DOCTYPE html>
+<html>
+<head>
+  <style>
+    body {
+      font-family: sans-serif;
+      background-color: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      margin: 0;
+    }
+    .card {
+      background: #1e293b;
+      padding: 24px;
+      border-radius: 12px;
+      border: 1px solid #334155;
+      text-align: center;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+    }
+    button {
+      background: #0284c7;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 6px;
+      font-weight: bold;
+      cursor: pointer;
+      margin-top: 12px;
+    }
+    button:hover { background: #0369a1; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>🚀 Live Preview Sandbox</h1>
+    <p>AETHER CODE v0.5 is running your code live!</p>
+    <button onclick="alert('Hello from AETHER CODE!')">Click Me</button>
+  </div>
+</body>
+</html>` 
+    },
+    { 
+      name: 'styles.css', 
+      content: '/* Global Styles */\nbody { font-family: sans-serif; }' 
+    }
   ]);
-  const [activeFileName, setActiveFileName] = useState('App.jsx');
+
+  const [activeFileName, setActiveFileName] = useState('index.html');
   const [newFileName, setNewFileName] = useState('');
 
   // Active File Helper
   const activeFile = files.find(f => f.name === activeFileName) || files[0];
 
-  // Update file content from manual editing
+  // Update file content
   const handleContentChange = (newContent) => {
     setFiles(prev => prev.map(f => f.name === activeFileName ? { ...f, content: newContent } : f));
   };
@@ -36,7 +86,7 @@ export default function App() {
       alert('A file with this name already exists!');
       return;
     }
-    const newFile = { name: cleanName, content: `// File: ${cleanName}\n` };
+    const newFile = { name: cleanName, content: `<!-- File: ${cleanName} -->\n` };
     setFiles([...files, newFile]);
     setActiveFileName(cleanName);
     setNewFileName('');
@@ -64,7 +114,23 @@ export default function App() {
       setFiles(prev => [...prev, { name: fileName, content: code }]);
     }
     setActiveFileName(fileName);
-    alert(`Applied code changes to ${fileName}!`);
+    setActiveTab('preview');
+  };
+
+  // Generate combined HTML for iframe sandbox execution
+  const getCombinedCodeForPreview = () => {
+    const htmlFile = files.find(f => f.name.endsWith('.html')) || files[0];
+    const cssFiles = files.filter(f => f.name.endsWith('.css')).map(f => `<style>${f.content}</style>`).join('\n');
+    const jsFiles = files.filter(f => f.name.endsWith('.js')).map(f => `<script>${f.content}</script>`).join('\n');
+
+    if (htmlFile && htmlFile.name.endsWith('.html')) {
+      let doc = htmlFile.content;
+      if (cssFiles) doc = doc.replace('</head>', `${cssFiles}\n</head>`);
+      if (jsFiles) doc = doc.replace('</body>', `${jsFiles}\n</body>`);
+      return doc;
+    }
+
+    return `<!DOCTYPE html><html><head>${cssFiles}</head><body>${htmlFile ? htmlFile.content : ''}${jsFiles}</body></html>`;
   };
 
   // Send request to Gemini API
@@ -89,19 +155,19 @@ export default function App() {
         .map(f => `--- FILE: ${f.name} ---\n${f.content}`)
         .join('\n\n');
 
-      const systemPrompt = `You are AETHER CODE v0.4, an AI software engineering agent.
+      const systemPrompt = `You are AETHER CODE v0.5, a full-stack AI development engine.
 Current Workspace Files:
 ${workspaceContext}
 
-When offering or updating code for a file, output your response normally, but include code blocks tagged with the filename like this:
-\`\`\`file:filename.ext
-// code here
+Provide functional code for the user's request. Always output code blocks tagged with the targeted filename:
+\`\`\`file:index.html
+<!-- html code -->
 \`\`\`
-This allows the user to click 'Apply Code' directly to update their file.`;
+This enables 1-tap live execution for the user.`;
 
       const contents = [
         { role: 'user', parts: [{ text: systemPrompt }] },
-        { role: 'model', parts: [{ text: "Understood. I will provide structured code blocks tagged with filenames when generating edits." }] },
+        { role: 'model', parts: [{ text: "Understood. I will provide structured code blocks tagged with target filenames for live execution." }] },
         ...updatedMessages.map((msg) => ({
           role: msg.role === 'assistant' ? 'model' : 'user',
           parts: [{ text: msg.content }]
@@ -136,7 +202,7 @@ This allows the user to click 'Apply Code' directly to update their file.`;
     }
   };
 
-  // Helper to render message content with "Apply Code" buttons
+  // Render assistant messages with Apply Code buttons
   const renderMessageContent = (content) => {
     const codeBlockRegex = /```file:([^\n]+)\n([\s\S]*?)```/g;
     const parts = [];
@@ -175,7 +241,7 @@ This allows the user to click 'Apply Code' directly to update their file.`;
               onClick={() => handleApplyCode(part.fileName, part.code)}
               style={{ backgroundColor: '#2563eb', color: '#ffffff', border: 'none', borderRadius: '4px', padding: '4px 8px', fontSize: '11px', fontWeight: 'bold', cursor: 'pointer' }}
             >
-              ⚡ Apply Code
+              ⚡ Run & Apply
             </button>
           </div>
           <pre style={{ margin: 0, padding: '10px', fontSize: '12px', color: '#e2e8f0', overflowX: 'auto', fontFamily: 'monospace' }}>
@@ -189,22 +255,50 @@ This allows the user to click 'Apply Code' directly to update their file.`;
   return (
     <div style={{ display: 'flex', height: '100vh', width: '100vw', backgroundColor: '#0f172a', color: '#f8fafc', fontFamily: 'sans-serif', flexDirection: 'column', overflow: 'hidden' }}>
       
-      {/* Top Bar */}
-      <header style={{ height: '52px', borderBottom: '1px solid #1e293b', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 16px', backgroundColor: '#090d16' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+      {/* Top Navigation Bar */}
+      <header style={{ height: '52px', borderBottom: '1px solid #1e293b', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 12px', backgroundColor: '#090d16' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <button onClick={() => setSidebarOpen(!sidebarOpen)} style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: '18px', cursor: 'pointer' }}>
             ☰
           </button>
-          <h1 style={{ fontSize: '15px', fontWeight: 'bold', margin: 0, color: '#38bdf8' }}>
-            AETHER CODE <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 'normal' }}>v0.4</span>
+          <h1 style={{ fontSize: '14px', fontWeight: 'bold', margin: 0, color: '#38bdf8' }}>
+            AETHER CODE <span style={{ fontSize: '10px', color: '#64748b', fontWeight: 'normal' }}>v0.5</span>
           </h1>
         </div>
-        <button
-          onClick={() => setEditorOpen(!editorOpen)}
-          style={{ backgroundColor: editorOpen ? '#1e293b' : '#0284c7', color: '#ffffff', border: '1px solid #334155', borderRadius: '4px', padding: '4px 10px', fontSize: '12px', cursor: 'pointer' }}
-        >
-          {editorOpen ? 'Hide Editor' : 'Show Editor'}
-        </button>
+
+        {/* View Mode Toggle */}
+        <div style={{ display: 'flex', backgroundColor: '#1e293b', padding: '2px', borderRadius: '6px', border: '1px solid #334155' }}>
+          <button
+            onClick={() => setActiveTab('editor')}
+            style={{
+              padding: '4px 8px',
+              fontSize: '11px',
+              fontWeight: 'bold',
+              borderRadius: '4px',
+              border: 'none',
+              cursor: 'pointer',
+              backgroundColor: activeTab === 'editor' ? '#0284c7' : 'transparent',
+              color: activeTab === 'editor' ? '#ffffff' : '#94a3b8'
+            }}
+          >
+            Code
+          </button>
+          <button
+            onClick={() => setActiveTab('preview')}
+            style={{
+              padding: '4px 8px',
+              fontSize: '11px',
+              fontWeight: 'bold',
+              borderRadius: '4px',
+              border: 'none',
+              cursor: 'pointer',
+              backgroundColor: activeTab === 'preview' ? '#0284c7' : 'transparent',
+              color: activeTab === 'preview' ? '#ffffff' : '#94a3b8'
+            }}
+          >
+            Preview
+          </button>
+        </div>
       </header>
 
       {/* Main Workspace Body */}
@@ -212,9 +306,9 @@ This allows the user to click 'Apply Code' directly to update their file.`;
         
         {/* Sidebar Explorer */}
         {sidebarOpen && (
-          <aside style={{ width: '220px', backgroundColor: '#020617', borderRight: '1px solid #1e293b', padding: '12px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <h2 style={{ fontSize: '11px', fontWeight: 'bold', color: '#64748b', textTransform: 'uppercase', margin: 0, letterSpacing: '0.05em' }}>
-              Project Files ({files.length})
+          <aside style={{ width: '200px', backgroundColor: '#020617', borderRight: '1px solid #1e293b', padding: '12px', display: 'flex', flexDirection: 'column', gap: '12px', zIndex: 10 }}>
+            <h2 style={{ fontSize: '11px', fontWeight: 'bold', color: '#64748b', textTransform: 'uppercase', margin: 0 }}>
+              Files ({files.length})
             </h2>
 
             <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px' }}>
@@ -228,7 +322,7 @@ This allows the user to click 'Apply Code' directly to update their file.`;
                     justify: 'space-between',
                     padding: '6px 10px',
                     borderRadius: '4px',
-                    fontSize: '13px',
+                    fontSize: '12px',
                     cursor: 'pointer',
                     backgroundColor: activeFileName === file.name ? '#1e293b' : 'transparent',
                     color: activeFileName === file.name ? '#38bdf8' : '#94a3b8',
@@ -253,12 +347,12 @@ This allows the user to click 'Apply Code' directly to update their file.`;
                 type="text"
                 value={newFileName}
                 onChange={(e) => setNewFileName(e.target.value)}
-                placeholder="filename.js"
-                style={{ flex: 1, backgroundColor: '#0f172a', border: '1px solid #334155', borderRadius: '4px', padding: '6px', fontSize: '12px', color: '#ffffff', outline: 'none' }}
+                placeholder="index.html"
+                style={{ flex: 1, backgroundColor: '#0f172a', border: '1px solid #334155', borderRadius: '4px', padding: '6px', fontSize: '11px', color: '#ffffff', outline: 'none' }}
               />
               <button
                 onClick={handleCreateFile}
-                style={{ backgroundColor: '#0284c7', color: '#ffffff', border: 'none', borderRadius: '4px', padding: '6px 10px', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}
+                style={{ backgroundColor: '#0284c7', color: '#ffffff', border: 'none', borderRadius: '4px', padding: '6px 10px', fontSize: '11px', fontWeight: 'bold', cursor: 'pointer' }}
               >
                 +
               </button>
@@ -266,43 +360,60 @@ This allows the user to click 'Apply Code' directly to update their file.`;
           </aside>
         )}
 
-        {/* Code Editor Panel */}
-        {editorOpen && activeFile && (
-          <section style={{ flex: 1, display: 'flex', flexDirection: 'column', borderRight: '1px solid #1e293b', backgroundColor: '#0f172a' }}>
-            <div style={{ height: '36px', backgroundColor: '#1e293b', borderBottom: '1px solid #334155', display: 'flex', alignItems: 'center', padding: '0 12px', fontSize: '12px', color: '#38bdf8', fontWeight: 'bold' }}>
-              📝 Editing: {activeFile.name}
-            </div>
-            <textarea
-              value={activeFile.content}
-              onChange={(e) => handleContentChange(e.target.value)}
-              style={{
-                flex: 1,
-                backgroundColor: '#0f172a',
-                color: '#e2e8f0',
-                border: 'none',
-                padding: '12px',
-                fontFamily: 'monospace',
-                fontSize: '13px',
-                lineHeight: '1.5',
-                resize: 'none',
-                outline: 'none'
-              }}
-            />
-          </section>
-        )}
-
-        {/* Chat Panel */}
-        <main style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: '#090d16' }}>
+        {/* Center Panel: Code Editor OR Live Preview */}
+        <section style={{ flex: 1, display: 'flex', flexDirection: 'column', borderRight: '1px solid #1e293b', backgroundColor: '#0f172a' }}>
           
-          <div style={{ flex: 1, overflowY: 'auto', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          {activeTab === 'editor' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+              <div style={{ height: '32px', backgroundColor: '#1e293b', borderBottom: '1px solid #334155', display: 'flex', alignItems: 'center', padding: '0 12px', fontSize: '11px', color: '#38bdf8', fontWeight: 'bold' }}>
+                📝 Editing: {activeFile.name}
+              </div>
+              <textarea
+                value={activeFile.content}
+                onChange={(e) => handleContentChange(e.target.value)}
+                style={{
+                  flex: 1,
+                  backgroundColor: '#0f172a',
+                  color: '#e2e8f0',
+                  border: 'none',
+                  padding: '12px',
+                  fontFamily: 'monospace',
+                  fontSize: '12px',
+                  lineHeight: '1.5',
+                  resize: 'none',
+                  outline: 'none'
+                }}
+              />
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+              <div style={{ height: '32px', backgroundColor: '#1e293b', borderBottom: '1px solid #334155', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 12px', fontSize: '11px', color: '#10b981', fontWeight: 'bold' }}>
+                <span>🌐 Live Execution Preview</span>
+                <span style={{ fontSize: '10px', color: '#64748b' }}>Interactive Sandbox</span>
+              </div>
+              <iframe
+                title="AETHER CODE Sandbox"
+                srcDoc={getCombinedCodeForPreview()}
+                style={{ flex: 1, width: '100%', border: 'none', backgroundColor: '#ffffff' }}
+                sandbox="allow-scripts allow-modals"
+              />
+            </div>
+          )}
+
+        </section>
+
+        {/* Right Panel: Chat Assistant */}
+        <main style={{ width: '340px', display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: '#090d16' }}>
+          
+          <div style={{ flex: 1, overflowY: 'auto', padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
             {messages.map((msg, idx) => (
               <div key={idx} style={{ display: 'flex', justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start' }}>
                 <div style={{
-                  maxWidth: '90%',
-                  padding: '10px 14px',
+                  maxWidth: '92%',
+                  padding: '8px 12px',
                   borderRadius: '8px',
-                  fontSize: '13px',
-                  lineHeight: '1.5',
+                  fontSize: '12px',
+                  lineHeight: '1.4',
                   whiteSpace: 'pre-wrap',
                   backgroundColor: msg.role === 'user' ? '#0284c7' : '#1e293b',
                   color: msg.role === 'user' ? '#ffffff' : '#f8fafc',
@@ -315,30 +426,30 @@ This allows the user to click 'Apply Code' directly to update their file.`;
 
             {loading && (
               <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
-                <div style={{ padding: '10px 14px', borderRadius: '8px', fontSize: '13px', backgroundColor: '#1e293b', color: '#94a3b8', fontStyle: 'italic' }}>
-                  AETHER CODE is writing code...
+                <div style={{ padding: '8px 12px', borderRadius: '8px', fontSize: '12px', backgroundColor: '#1e293b', color: '#94a3b8', fontStyle: 'italic' }}>
+                  AETHER CODE is building...
                 </div>
               </div>
             )}
           </div>
 
           {/* Input Box */}
-          <footer style={{ padding: '12px', borderTop: '1px solid #1e293b', backgroundColor: '#020617', display: 'flex', gap: '8px' }}>
+          <footer style={{ padding: '10px', borderTop: '1px solid #1e293b', backgroundColor: '#020617', display: 'flex', gap: '6px' }}>
             <input
               type="text"
               value={input}
               disabled={loading}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-              placeholder={loading ? "Generating code..." : "Ask AI to update or build code..."}
+              placeholder={loading ? "Generating..." : "Ask AI to build a page or app..."}
               style={{
                 flex: 1,
                 backgroundColor: '#0f172a',
                 color: '#ffffff',
                 border: '1px solid #334155',
                 borderRadius: '6px',
-                padding: '10px 12px',
-                fontSize: '13px',
+                padding: '8px 10px',
+                fontSize: '12px',
                 outline: 'none'
               }}
             />
@@ -350,9 +461,9 @@ This allows the user to click 'Apply Code' directly to update their file.`;
                 color: '#ffffff',
                 border: 'none',
                 borderRadius: '6px',
-                padding: '10px 16px',
+                padding: '8px 12px',
                 fontWeight: 'bold',
-                fontSize: '13px',
+                fontSize: '12px',
                 cursor: loading ? 'not-allowed' : 'pointer'
               }}
             >
@@ -366,4 +477,4 @@ This allows the user to click 'Apply Code' directly to update their file.`;
     </div>
   );
       }
-                        
+          
