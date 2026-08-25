@@ -2,27 +2,61 @@ import React, { useState } from 'react';
 
 export default function App() {
   const [messages, setMessages] = useState([
-    { role: 'assistant', content: 'Welcome to AETHER CODE v0.1! Describe what you want to build.' }
+    { role: 'assistant', content: 'Welcome to AETHER CODE v0.2! Ask me anything or describe what you want to build.' }
   ]);
   const [input, setInput] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  const handleSend = () => {
-    if (!input.trim()) return;
+  const handleSend = async () => {
+    if (!input.trim() || loading) return;
 
-    const userMsg = input;
-    setMessages((prev) => [...prev, { role: 'user', content: userMsg }]);
+    const userMsg = input.trim();
+    const updatedMessages = [...messages, { role: 'user', content: userMsg }];
+    
+    setMessages(updatedMessages);
     setInput('');
+    setLoading(true);
 
-    setTimeout(() => {
+    try {
+      const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
+
+      if (!apiKey) {
+        throw new Error("API Key missing! Make sure VITE_GEMINI_API_KEY is set in Vercel Environment Variables.");
+      }
+
+      // Convert chat history into Gemini API format
+      const contents = updatedMessages.map((msg) => ({
+        role: msg.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: msg.content }]
+      }));
+
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents })
+        }
+      );
+
+      const data = await response.json();
+
+      if (data.error) {
+        throw new Error(data.error.message || 'Error communicating with Gemini API');
+      }
+
+      const aiText = data.candidates?.[0]?.content?.parts?.[0]?.text || 'No response generated.';
+
+      setMessages((prev) => [...prev, { role: 'assistant', content: aiText }]);
+    } catch (err) {
       setMessages((prev) => [
         ...prev,
-        { 
-          role: 'assistant', 
-          content: `[v0.1 Mock Response] Received: "${userMsg}". AI model integration coming in v0.2!` 
-        }
+        { role: 'assistant', content: `⚠️ Error: ${err.message}` }
       ]);
-    }, 500);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -35,11 +69,11 @@ export default function App() {
             ☰
           </button>
           <h1 style={{ fontSize: '16px', fontWeight: 'bold', margin: 0, color: '#60a5fa' }}>
-            AETHER CODE <span style={{ fontSize: '12px', color: '#6b7280', fontWeight: 'normal' }}>v0.1</span>
+            AETHER CODE <span style={{ fontSize: '12px', color: '#6b7280', fontWeight: 'normal' }}>v0.2</span>
           </h1>
         </div>
-        <span style={{ fontSize: '12px', padding: '2px 8px', borderRadius: '4px', backgroundColor: '#1e3a8a', color: '#93c5fd', border: '1px solid #1e40af' }}>
-          UI Prototype
+        <span style={{ fontSize: '12px', padding: '2px 8px', borderRadius: '4px', backgroundColor: '#065f46', color: '#a7f3d0', border: '1px solid #047857' }}>
+          Gemini AI Active
         </span>
       </header>
 
@@ -65,11 +99,12 @@ export default function App() {
             {messages.map((msg, idx) => (
               <div key={idx} style={{ display: 'flex', justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start' }}>
                 <div style={{
-                  maxWidth: '80%',
+                  maxWidth: '85%',
                   padding: '10px 14px',
                   borderRadius: '8px',
                   fontSize: '14px',
-                  lineHeight: '1.4',
+                  lineHeight: '1.5',
+                  whiteSpace: 'pre-wrap',
                   backgroundColor: msg.role === 'user' ? '#2563eb' : '#1f2937',
                   color: msg.role === 'user' ? '#ffffff' : '#e5e7eb',
                   border: msg.role === 'assistant' ? '1px solid #374151' : 'none'
@@ -78,6 +113,14 @@ export default function App() {
                 </div>
               </div>
             ))}
+
+            {loading && (
+              <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+                <div style={{ padding: '10px 14px', borderRadius: '8px', fontSize: '14px', backgroundColor: '#1f2937', color: '#9ca3af', fontStyle: 'italic' }}>
+                  AETHER CODE is thinking...
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Input Box */}
@@ -85,9 +128,10 @@ export default function App() {
             <input
               type="text"
               value={input}
+              disabled={loading}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-              placeholder="Describe what you want to build..."
+              placeholder={loading ? "Waiting for AI..." : "Ask AETHER CODE..."}
               style={{
                 flex: 1,
                 backgroundColor: '#111827',
@@ -101,15 +145,16 @@ export default function App() {
             />
             <button
               onClick={handleSend}
+              disabled={loading}
               style={{
-                backgroundColor: '#2563eb',
+                backgroundColor: loading ? '#4b5563' : '#2563eb',
                 color: '#ffffff',
                 border: 'none',
                 borderRadius: '6px',
                 padding: '10px 16px',
                 fontWeight: 'bold',
                 fontSize: '14px',
-                cursor: 'pointer'
+                cursor: loading ? 'not-allowed' : 'pointer'
               }}
             >
               Send
@@ -122,4 +167,4 @@ export default function App() {
     </div>
   );
     }
-        
+            
