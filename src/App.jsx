@@ -4,7 +4,7 @@ export default function App() {
   const [messages, setMessages] = useState([
     { 
       role: 'assistant', 
-      content: 'Welcome to AETHER CODE v0.5! Switch between Chat, Code, and Preview tabs at the top for a full-screen experience on mobile.' 
+      content: 'Welcome to AETHER CODE v0.5! Ask me to build any app or web UI, and I will generate the code with a 1-tap Run & Apply button for you.' 
     }
   ]);
   const [input, setInput] = useState('');
@@ -98,13 +98,14 @@ export default function App() {
   };
 
   const handleApplyCode = (fileName, code) => {
-    const fileExists = files.some(f => f.name === fileName);
+    const targetFile = fileName || 'index.html';
+    const fileExists = files.some(f => f.name === targetFile);
     if (fileExists) {
-      setFiles(prev => prev.map(f => f.name === fileName ? { ...f, content: code } : f));
+      setFiles(prev => prev.map(f => f.name === targetFile ? { ...f, content: code } : f));
     } else {
-      setFiles(prev => [...prev, { name: fileName, content: code }]);
+      setFiles(prev => [...prev, { name: targetFile, content: code }]);
     }
-    setActiveFileName(fileName);
+    setActiveFileName(targetFile);
     setActiveTab('preview');
   };
 
@@ -140,19 +141,20 @@ export default function App() {
 
       const workspaceContext = files.map(f => `--- FILE: ${f.name} ---\n${f.content}`).join('\n\n');
 
-      const systemPrompt = `You are AETHER CODE, a mobile AI dev app. 
-Current Files:
+      const systemPrompt = `You are AETHER CODE, an expert mobile web developer. 
+Current Workspace Files:
 ${workspaceContext}
 
-Always output target code in blocks like:
+CRITICAL: When outputting full HTML/CSS code for index.html, always tag the code block as file:index.html like this:
 \`\`\`file:index.html
-<!-- html -->
+<!DOCTYPE html>
+...
 \`\`\`
-Make UI code mobile responsive!`;
+Make sure code is completely standalone and mobile responsive!`;
 
       const contents = [
         { role: 'user', parts: [{ text: systemPrompt }] },
-        { role: 'model', parts: [{ text: "Understood. I will write responsive mobile code with file tags." }] },
+        { role: 'model', parts: [{ text: "Understood. I will tag all code blocks as file:index.html." }] },
         ...updatedMessages.map(msg => ({
           role: msg.role === 'assistant' ? 'model' : 'user',
           parts: [{ text: msg.content }]
@@ -180,8 +182,9 @@ Make UI code mobile responsive!`;
     }
   };
 
+  // Flexible parser for standard code blocks OR file: tagged blocks
   const renderMessageContent = (content) => {
-    const codeBlockRegex = /```file:([^\n]+)\n([\s\S]*?)```/g;
+    const codeBlockRegex = /```(?:file:([^\n]+)|([a-zA-Z0-9]+))?\n([\s\S]*?)```/g;
     const parts = [];
     let lastIndex = 0;
     let match;
@@ -190,7 +193,11 @@ Make UI code mobile responsive!`;
       if (match.index > lastIndex) {
         parts.push({ type: 'text', text: content.substring(lastIndex, match.index) });
       }
-      parts.push({ type: 'code', fileName: match[1].trim(), code: match[2].trim() });
+      
+      const fileName = match[1] ? match[1].trim() : (match[2] === 'html' ? 'index.html' : 'index.html');
+      const code = match[3].trim();
+
+      parts.push({ type: 'code', fileName, code });
       lastIndex = match.index + match[0].length;
     }
 
@@ -395,5 +402,5 @@ Make UI code mobile responsive!`;
       </div>
     </div>
   );
-    }
-      
+                                                                                                                                       }
+                                           
